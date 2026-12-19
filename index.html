@@ -28,8 +28,6 @@
     .no-btn { background: #d93025; color: #fff; }
     .skip { background: #4a5b6d; color: #fff; margin-top: 4px; width: 100%; padding: 6px; font-size: 11px; }
     .msg { margin-top: 4px; font-size: 11px; min-height: 14px; white-space: pre-wrap; }
-    .syncbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: #b7c6d4; }
-    .sync-btn { flex: 0 0 auto; background: #2c435a; color: #fff; padding: 4px 8px; font-size: 11px; border-radius: 6px; }
   </style>
 </head>
 <body>
@@ -62,65 +60,25 @@
     </div>
 
     <div class="msg" id="status">Toca "Activar cámara" o espera el permiso del navegador.</div>
-    <div class="syncbar">
-      <span id="syncInfo">Cola pendiente: 0</span>
-      <button class="sync-btn" type="button" onclick="flushPendingQueue()">Reintentar cola</button>
-    </div>
   </div>
 
   <script>
     const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzhrxzTOVZVwDkyCrpvOk1WXxv8jRhWHb55qM-yaLAML-fsOuEU9CYJHf6l1tQ8UGDhig/exec';
-    const CACHE_KEY = 'qr_regalos_cache_v1';
-    const QUEUE_KEY = 'qr_regalos_queue_v1';
-    const CAM_KEY = 'qr_regalos_cam_v1';
-
     let currentId = null;
     let locked = false;
     let isRunning = false;
-    let flushing = false;
     const scanner = new Html5Qrcode('reader');
-
-    function readJson(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-      } catch (_) { return fallback; }
-    }
-
-    function writeJson(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
-    }
-
-    function getCache() { return readJson(CACHE_KEY, {}); }
-    function setCacheRecord(rec) {
-      const c = getCache();
-      c[rec.id] = rec;
-      writeJson(CACHE_KEY, c);
-    }
-
-    function getQueue() { return readJson(QUEUE_KEY, []); }
-    function setQueue(q) {
-      writeJson(QUEUE_KEY, q);
-      updateSyncInfo();
-    }
-
-    function updateSyncInfo() {
-      const q = getQueue();
-      const el = document.getElementById('syncInfo');
-      if (el) el.textContent = 'Cola pendiente: ' + q.length;
-    }
 
     function isInsideAppsScript() {
       return typeof google !== 'undefined' && google.script && google.script.run;
     }
 
-    async function loadCameras(force = false) {
-      const select = document.getElementById('cameraSelect');
-      const savedCam = localStorage.getItem(CAM_KEY) || '';
-      if (!force && savedCam && select.options.length > 1) return;
+    async function loadCameras() {
       try {
         const devices = await Html5Qrcode.getCameras();
+        const select = document.getElementById('cameraSelect');
         if (!devices || !devices.length) return;
+        const prev = select.value;
         select.innerHTML = '<option value="">Cámara trasera (auto)</option>';
         devices.forEach((dev, idx) => {
           const opt = document.createElement('option');
@@ -128,8 +86,8 @@
           opt.textContent = dev.label || ('Cámara ' + (idx + 1));
           select.appendChild(opt);
         });
-        if (savedCam && devices.some(d => d.id === savedCam)) {
-          select.value = savedCam;
+        if (prev) {
+          select.value = prev;
           return;
         }
         const backCam = devices.find(d => /back|rear|environment|trasera/i.test(d.label) && !/ultra|tele|front|face|user|frontal/i.test(d.label))
@@ -147,20 +105,18 @@
 
     async function startCamera() {
       if (isRunning) return;
-      await loadCameras(false);
-      const select = document.getElementById('cameraSelect');
-      const selectedId = select.value;
-      if (selectedId) localStorage.setItem(CAM_KEY, selectedId);
+      await loadCameras();
+      const selectedId = document.getElementById('cameraSelect').value;
       const primaryConfig = selectedId ? { deviceId: { exact: selectedId } } : { facingMode: { ideal: 'environment' } };
       document.getElementById('status').textContent = 'Iniciando cámara...';
 
       try {
-        await scanner.start(primaryConfig, { fps: 12, qrbox: { width: 230, height: 230 } }, onScanSuccess, () => {});
+        await scanner.start(primaryConfig, { fps: 10, qrbox: { width: 230, height: 230 } }, onScanSuccess, () => {});
         isRunning = true;
         document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
       } catch (_) {
         try {
-          await scanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: { width: 230, height: 230 } }, onScanSuccess, () => {});
+          await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 230, height: 230 } }, onScanSuccess, () => {});
           isRunning = true;
           document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
         } catch (err) {
@@ -176,7 +132,6 @@
       } catch (_) {}
       isRunning = false;
       locked = false;
-      await loadCameras(true);
       await startCamera();
     }
 
@@ -185,6 +140,9 @@
         const cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
         const query = new URLSearchParams({ ...params, callback: cbName, _t: Date.now() });
         const script = document.createElement('script');
+        const statusEl = document.getElementById('status');
+        if (statusEl) statusEl.textContent = 'Consultando ' + (params.id || '') + '...';
+
         const timer = setTimeout(() => {
           cleanup();
           reject(new Error('Timeout JSONP'));
@@ -236,36 +194,10 @@
       return txt;
     }
 
-    function renderChild(res) {
-      currentId = res.id;
-      const badge = document.getElementById('badge');
-      badge.textContent = res.entregado === 'Sí' ? 'YA ENTREGADO' : 'PENDIENTE';
-      badge.className = 'badge ' + (res.entregado === 'Sí' ? 'si' : 'no');
-      document.getElementById('nombre').textContent = res.nombre;
-      document.getElementById('meta').textContent = res.id + (res.fechaHora ? ' · ' + res.fechaHora : '');
-      document.getElementById('obs').value = res.observacion || '';
-      document.getElementById('msg').textContent = '';
-      document.getElementById('card').style.display = 'block';
-      document.getElementById('status').textContent = '';
-    }
-
     async function loadChild(id) {
       const cleanId = normalizeId(id);
       if (!cleanId) return;
       document.getElementById('manualId').value = cleanId;
-
-      const cached = getCache()[cleanId];
-      if (cached && cached.ok) {
-        renderChild(cached);
-        apiGetChild(cleanId).then((fresh) => {
-          if (fresh && fresh.ok) {
-            setCacheRecord(fresh);
-            if (currentId === cleanId) renderChild(fresh);
-          }
-        }).catch(() => {});
-        return;
-      }
-
       document.getElementById('status').textContent = 'Consultando ' + cleanId + '...';
       try {
         const res = await apiGetChild(cleanId);
@@ -275,8 +207,16 @@
           try { scanner.resume(); } catch (_) {}
           return;
         }
-        setCacheRecord(res);
-        renderChild(res);
+        currentId = res.id;
+        const badge = document.getElementById('badge');
+        badge.textContent = res.entregado === 'Sí' ? 'YA ENTREGADO' : 'PENDIENTE';
+        badge.className = 'badge ' + (res.entregado === 'Sí' ? 'si' : 'no');
+        document.getElementById('nombre').textContent = res.nombre;
+        document.getElementById('meta').textContent = res.id + (res.fechaHora ? ' · ' + res.fechaHora : '');
+        document.getElementById('obs').value = res.observacion || '';
+        document.getElementById('msg').textContent = '';
+        document.getElementById('card').style.display = 'block';
+        document.getElementById('status').textContent = '';
       } catch (err) {
         document.getElementById('status').textContent = 'Error de conexión: ' + err;
         locked = false;
@@ -284,60 +224,21 @@
       }
     }
 
-    async function flushPendingQueue() {
-      if (flushing) return;
-      const q = getQueue();
-      if (!q.length) return;
-      flushing = true;
-      const remaining = [];
-
-      for (const item of q) {
-        try {
-          const res = await apiSaveDelivery(item.id, item.estado, item.observacion);
-          if (res && res.ok) {
-            const cached = getCache()[item.id];
-            if (cached) {
-              cached.entregado = res.estado || item.estado;
-              cached.fechaHora = res.fechaHora || item.fechaHora;
-              cached.observacion = item.observacion;
-              setCacheRecord(cached);
-            }
-          } else {
-            remaining.push(item);
-          }
-        } catch (_) {
-          remaining.push(item);
-        }
-      }
-
-      setQueue(remaining);
-      flushing = false;
-    }
-
     async function submitState(estado) {
       if (!currentId) return;
-      const id = currentId;
       const obs = document.getElementById('obs').value;
-      const nowLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-      const cached = getCache()[id] || { ok: true, id, nombre: document.getElementById('nombre').textContent };
-      cached.entregado = estado;
-      cached.observacion = obs;
-      cached.fechaHora = nowLabel;
-      setCacheRecord(cached);
-
-      const q = getQueue().filter(x => x.id !== id);
-      q.push({ id, estado, observacion: obs, fechaHora: nowLabel });
-      setQueue(q);
-
-      document.getElementById('msg').textContent = 'Guardado local (' + estado + ') · sincronizando...';
-      setTimeout(resumeScan, 250);
-
-      flushPendingQueue().then(() => {
-        if (getQueue().length === 0) {
-          document.getElementById('status').textContent = 'Sincronizado: ' + id + ' (' + estado + ')';
+      document.getElementById('msg').textContent = 'Guardando...';
+      try {
+        const res = await apiSaveDelivery(currentId, estado, obs);
+        if (res && res.ok) {
+          document.getElementById('msg').textContent = 'Guardado: ' + res.estado + (res.fechaHora ? ' (' + res.fechaHora + ')' : '');
+          setTimeout(resumeScan, 300);
+        } else {
+          document.getElementById('msg').textContent = (res && res.error) || 'No se pudo guardar';
         }
-      });
+      } catch (err) {
+        document.getElementById('msg').textContent = 'Error al guardar: ' + err;
+      }
     }
 
     function resumeScan() {
@@ -348,8 +249,6 @@
       try { scanner.resume(); } catch (_) {}
     }
 
-    updateSyncInfo();
-    flushPendingQueue();
     startCamera();
   </script>
 </body>
