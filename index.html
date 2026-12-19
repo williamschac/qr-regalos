@@ -73,50 +73,68 @@
     }
 
     async function loadCameras() {
-      try {
-        const devices = await Html5Qrcode.getCameras();
-        const select = document.getElementById('cameraSelect');
-        if (!devices || !devices.length) return;
-        select.innerHTML = '';
-        devices.forEach((dev, idx) => {
-          const opt = document.createElement('option');
-          opt.value = dev.id;
-          opt.textContent = dev.label || ('Cámara ' + (idx + 1));
-          select.appendChild(opt);
-        });
-        const backCam = devices.find(d => /back|rear|environment|trasera/i.test(d.label));
-        if (backCam) select.value = backCam.id;
-      } catch (_) {}
+  try {
+    const devices = await Html5Qrcode.getCameras();
+    const select = document.getElementById('cameraSelect');
+    if (!devices || !devices.length) return;
+    select.innerHTML = '';
+    devices.forEach((dev, idx) => {
+      const opt = document.createElement('option');
+      opt.value = dev.id;
+      opt.textContent = dev.label || ('Cámara ' + (idx + 1));
+      select.appendChild(opt);
+    });
+    const backCam = devices.find(d => /back|rear|environment|trasera|wide/i.test(d.label) && !/front|face|user|frontal/i.test(d.label));
+    if (backCam) {
+      select.value = backCam.id;
+    } else if (devices.length > 1) {
+      select.value = devices[devices.length - 1].id;
     }
+  } catch (_) {}
+}
 
     async function startCamera() {
-      if (isRunning) return;
-      const selectedId = document.getElementById('cameraSelect').value;
-      const config = selectedId ? selectedId : { facingMode: 'environment' };
-      document.getElementById('status').textContent = 'Iniciando cámara...';
+  if (isRunning) return;
+  await loadCameras();
+  const selectedId = document.getElementById('cameraSelect').value;
+  const config = selectedId ? { deviceId: { exact: selectedId } } : { facingMode: { exact: 'environment' } };
+  document.getElementById('status').textContent = 'Iniciando cámara trasera...';
 
-      try {
-        await scanner.start(
-          config,
-          { fps: 10, qrbox: { width: 230, height: 230 } },
-          (decodedText) => {
-            if (locked) return;
-            locked = true;
-            scanner.pause(true);
-            loadChild(decodedText);
-          },
-          () => {}
-        );
-        isRunning = true;
-        document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
-        loadCameras();
-      } catch (err) {
-        isRunning = false;
-        document.getElementById('status').textContent =
-          'Error de cámara: ' + err + '\nEn iPhone usa Safari en HTTPS y revisa Ajustes > Safari > Cámara.';
-      }
+  try {
+    await scanner.start(
+      config,
+      { fps: 10, qrbox: { width: 230, height: 230 } },
+      (decodedText) => {
+        if (locked) return;
+        locked = true;
+        scanner.pause(true);
+        loadChild(decodedText);
+      },
+      () => {}
+    );
+    isRunning = true;
+    document.getElementById('status').textContent = 'Cámara trasera activa. Apunta al QR (N01–N70).';
+  } catch (_) {
+    try {
+      await scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 230, height: 230 } },
+        (decodedText) => {
+          if (locked) return;
+          locked = true;
+          scanner.pause(true);
+          loadChild(decodedText);
+        },
+        () => {}
+      );
+      isRunning = true;
+      document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
+    } catch (err) {
+      isRunning = false;
+      document.getElementById('status').textContent = 'Error de cámara: ' + err;
     }
-
+  }
+}
     async function restartCamera() {
       try {
         if (isRunning) await scanner.stop();
