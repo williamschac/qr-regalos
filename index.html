@@ -167,3 +167,41 @@
         document.getElementById('nombre').textContent = res.nombre;
         document.getElementById('meta').textContent = res.id + (res.fechaHora ? ' · ' + res.fechaHora : '');
         document.getElementById('obs').value = res.observacion || '';
+        document.getElementById('msg').textContent = '';
+        document.getElementById('card').style.display = 'block';
+        document.getElementById('status').textContent = '';
+      } catch (err) {
+        document.getElementById('status').textContent = 'Error de conexión: ' + err;
+        resumeScan();
+      }
+    }
+
+    async function submitState(estado) {
+      if (!currentId) return;
+      const obs = document.getElementById('obs').value;
+      document.getElementById('msg').textContent = 'Guardando...';
+      try {
+        const res = await apiSaveDelivery(currentId, estado, obs);
+        if (res && res.ok) {
+          document.getElementById('msg').textContent = 'Guardado: ' + res.estado + (res.fechaHora ? ' (' + res.fechaHora + ')' : '');
+          setTimeout(resumeScan, 650);
+        } else {
+          document.getElementById('msg').textContent = (res && res.error) || 'No se pudo guardar';
+        }
+      } catch (err) {
+        document.getElementById('msg').textContent = 'Error al guardar: ' + err;
+      }
+    }
+
+    function resumeScan() {
+      currentId = null;
+      document.getElementById('card').style.display = 'none';
+      document.getElementById('status').textContent = 'Listo para el siguiente QR...';
+      locked = false;
+      try { scanner.resume(); } catch (_) {}
+    }
+
+    startCamera();
+  </script>
+</body>
+</html>
