@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <base target="_top">
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 14px; background: #101820; color: #fff; }
+    .wrap { max-width: 460px; margin: 0 auto; }
+    .toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    select { flex: 1; min-width: 180px; padding: 10px; border-radius: 8px; border: none; font-size: 14px; background: #1b2836; color: #fff; }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; min-height: 240px; }
+    .panel { margin-top: 12px; background: #1b2836; border-radius: 12px; padding: 16px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .si { background: #d9f2e6; color: #137333; }
+    .no { background: #fce8e6; color: #c5221f; }
+    h2 { margin: 10px 0 4px; font-size: 22px; }
+    .meta { font-size: 13px; color: #b7c6d4; margin-bottom: 10px; }
+    textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: none; padding: 10px; font-size: 15px; margin-bottom: 12px; }
+    .row { display: flex; gap: 10px; }
+    button { flex: 1; padding: 12px 14px; border: none; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .cam-btn { flex: 0 0 auto; background: #2c435a; color: #fff; }
+    .yes { background: #1e8e3e; color: #fff; }
+    .no-btn { background: #d93025; color: #fff; }
+    .skip { background: #4a5b6d; color: #fff; margin-top: 8px; width: 100%; }
+    .msg { margin-top: 10px; font-size: 14px; min-height: 20px; white-space: pre-wrap; }
+    .manual { display: flex; gap: 8px; margin-top: 10px; }
+    .manual input { flex: 1; padding: 10px; border-radius: 8px; border: none; font-size: 15px; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="toolbar">
+      <select id="cameraSelect" aria-label="Seleccionar cámara">
+        <option value="">Cámara trasera (auto)</option>
+      </select>
+      <button class="cam-btn" type="button" onclick="restartCamera()">Activar cámara</button>
+    </div>
+
+    <div id="reader"></div>
+
+    <div class="manual">
+      <input id="manualId" placeholder="ID manual (ej. N01)">
+      <button class="skip" style="width:auto;margin:0;padding:10px 14px;" type="button" onclick="loadChild(document.getElementById('manualId').value)">Buscar</button>
+    </div>
+
+    <div class="panel" id="card" style="display:none;">
+      <span id="badge" class="badge"></span>
+      <h2 id="nombre"></h2>
+      <div class="meta" id="meta"></div>
+      <textarea id="obs" rows="2" placeholder="Comentario (ej. retira su mamá)..."></textarea>
+      <div class="row">
+        <button class="yes" type="button" onclick="submitState('Sí')">Entregar</button>
+        <button class="no-btn" type="button" onclick="submitState('No')">No</button>
+      </div>
+      <button class="skip" type="button" onclick="resumeScan()">Siguiente / Cancelar</button>
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <div class="msg" id="status">Toca "Activar cámara" o espera el permiso del navegador.</div>
+  </div>
+
+  <script>
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7gkh1p9uc2xpbLWt37GCCXCicmgir2h7byxm1470-KxfiBJfobK6hKVF9y-vvagsx6g/exec';
+    let currentId = null;
+    let locked = false;
+    let isRunning = false;
+    const scanner = new Html5Qrcode('reader');
+
+    function isInsideAppsScript() {
+      return typeof google !== 'undefined' && google.script && google.script.run;
+    }
+
+    async function loadCameras() {
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        const select = document.getElementById('cameraSelect');
+        if (!devices || !devices.length) return;
+        select.innerHTML = '';
+        devices.forEach((dev, idx) => {
+          const opt = document.createElement('option');
+          opt.value = dev.id;
+          opt.textContent = dev.label || ('Cámara ' + (idx + 1));
+          select.appendChild(opt);
+        });
+        const backCam = devices.find(d => /back|rear|environment|trasera/i.test(d.label));
+        if (backCam) select.value = backCam.id;
+      } catch (_) {}
+    }
+
+    async function startCamera() {
+      if (isRunning) return;
+      const selectedId = document.getElementById('cameraSelect').value;
+      const config = selectedId ? selectedId : { facingMode: 'environment' };
+      document.getElementById('status').textContent = 'Iniciando cámara...';
+
+      try {
+        await scanner.start(
+          config,
+          { fps: 10, qrbox: { width: 230, height: 230 } },
+          (decodedText) => {
+            if (locked) return;
+            locked = true;
+            scanner.pause(true);
+            loadChild(decodedText);
+          },
+          () => {}
+        );
+        isRunning = true;
+        document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
+        loadCameras();
+      } catch (err) {
+        isRunning = false;
+        document.getElementById('status').textContent =
+          'Error de cámara: ' + err + '\nEn iPhone usa Safari en HTTPS y revisa Ajustes > Safari > Cámara.';
+      }
+    }
+
+    async function restartCamera() {
+      try {
+        if (isRunning) await scanner.stop();
+      } catch (_) {}
+      isRunning = false;
+      locked = false;
+      await startCamera();
+    }
+
+    function apiGetChild(id) {
+      if (isInsideAppsScript()) {
+        return new Promise((resolve) => {
+          google.script.run.withSuccessHandler(resolve).getChildById(id);
+        });
+      }
+      const url = `${APPS_SCRIPT_URL}?action=get&id=${encodeURIComponent(id)}`;
+      return fetch(url).then(r => r.json());
+    }
+
+    function apiSaveDelivery(id, estado, observacion) {
+      if (isInsideAppsScript()) {
+        return new Promise((resolve) => {
+          google.script.run.withSuccessHandler(resolve).saveDelivery(id, estado, observacion);
+        });
+      }
+      return fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ id, estado, observacion })
+      }).then(r => r.json());
+    }
+
+    async function loadChild(id) {
+      const cleanId = String(id || '').trim().toUpperCase();
+      if (!cleanId) return;
+      document.getElementById('status').textContent = 'Consultando ' + cleanId + '...';
+      try {
+        const res = await apiGetChild(cleanId);
+        if (!res || !res.ok) {
+          document.getElementById('status').textContent = (res && res.error) || 'No encontrado';
+          resumeScan();
+          return;
+        }
+        currentId = res.id;
+        const badge = document.getElementById('badge');
+        badge.textContent = res.entregado === 'Sí' ? 'YA ENTREGADO' : 'PENDIENTE';
+        badge.className = 'badge ' + (res.entregado === 'Sí' ? 'si' : 'no');
+        document.getElementById('nombre').textContent = res.nombre;
+        document.getElementById('meta').textContent = res.id + (res.fechaHora ? ' · ' + res.fechaHora : '');
+        document.getElementById('obs').value = res.observacion || '';
