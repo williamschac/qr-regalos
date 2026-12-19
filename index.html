@@ -6,27 +6,36 @@
   <base target="_top">
   <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 14px; background: #101820; color: #fff; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 12px; background: #101820; color: #fff; }
     .wrap { max-width: 460px; margin: 0 auto; }
-    .toolbar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-    select { flex: 1; min-width: 180px; padding: 10px; border-radius: 8px; border: none; font-size: 14px; background: #1b2836; color: #fff; }
-    #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; min-height: 240px; }
-    .panel { margin-top: 12px; background: #1b2836; border-radius: 12px; padding: 16px; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .toolbar { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    select { flex: 1; min-width: 150px; padding: 8px; border-radius: 8px; border: none; font-size: 13px; background: #1b2836; color: #fff; }
+    #reader { width: 100%; border-radius: 10px; overflow: hidden; background: #000; min-height: 150px; max-height: 185px; transition: max-height 0.2s ease; }
+    #reader video { width: 100% !important; height: 175px !important; object-fit: cover; }
+    #reader.compact-scan { max-height: 76px; }
+    #reader.compact-scan video { height: 76px !important; }
+    .panel { margin-top: 8px; background: #1b2836; border-radius: 10px; padding: 12px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
     .si { background: #d9f2e6; color: #137333; }
     .no { background: #fce8e6; color: #c5221f; }
-    h2 { margin: 10px 0 4px; font-size: 22px; }
-    .meta { font-size: 13px; color: #b7c6d4; margin-bottom: 10px; }
-    textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: none; padding: 10px; font-size: 15px; margin-bottom: 12px; }
-    .row { display: flex; gap: 10px; }
-    button { flex: 1; padding: 12px 14px; border: none; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    h2 { margin: 6px 0 2px; font-size: 18px; line-height: 1.2; }
+    .meta { font-size: 12px; color: #b7c6d4; margin-bottom: 8px; }
+    textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: none; padding: 8px; font-size: 14px; margin-bottom: 8px; }
+    .row { display: flex; gap: 8px; }
+    button { flex: 1; padding: 10px 12px; border: none; border-radius: 9px; font-size: 14px; font-weight: 700; cursor: pointer; }
     .cam-btn { flex: 0 0 auto; background: #2c435a; color: #fff; }
     .yes { background: #1e8e3e; color: #fff; }
     .no-btn { background: #d93025; color: #fff; }
-    .skip { background: #4a5b6d; color: #fff; margin-top: 8px; width: 100%; }
-    .msg { margin-top: 10px; font-size: 14px; min-height: 20px; white-space: pre-wrap; }
-    .manual { display: flex; gap: 8px; margin-top: 10px; }
-    .manual input { flex: 1; padding: 10px; border-radius: 8px; border: none; font-size: 15px; text-transform: uppercase; }
+    .skip { background: #4a5b6d; color: #fff; margin-top: 6px; width: 100%; padding: 9px; }
+    .msg { margin-top: 8px; font-size: 13px; min-height: 18px; white-space: pre-wrap; }
+    .manual { display: flex; gap: 6px; margin-top: 8px; }
+    .manual input { flex: 1; padding: 8px; border-radius: 8px; border: none; font-size: 14px; text-transform: uppercase; }
+    @media (max-width: 520px) {
+      body { padding: 8px; }
+      #reader { max-height: 155px; }
+      #reader video { height: 155px !important; }
+      #dbg { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -73,68 +82,69 @@
     }
 
     async function loadCameras() {
-  try {
-    const devices = await Html5Qrcode.getCameras();
-    const select = document.getElementById('cameraSelect');
-    if (!devices || !devices.length) return;
-    select.innerHTML = '';
-    devices.forEach((dev, idx) => {
-      const opt = document.createElement('option');
-      opt.value = dev.id;
-      opt.textContent = dev.label || ('Cámara ' + (idx + 1));
-      select.appendChild(opt);
-    });
-    const backCam = devices.find(d => /back|rear|environment|trasera|wide/i.test(d.label) && !/front|face|user|frontal/i.test(d.label));
-    if (backCam) {
-      select.value = backCam.id;
-    } else if (devices.length > 1) {
-      select.value = devices[devices.length - 1].id;
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        const select = document.getElementById('cameraSelect');
+        if (!devices || !devices.length) return;
+        select.innerHTML = '';
+        devices.forEach((dev, idx) => {
+          const opt = document.createElement('option');
+          opt.value = dev.id;
+          opt.textContent = dev.label || ('Cámara ' + (idx + 1));
+          select.appendChild(opt);
+        });
+        const backCam = devices.find(d => /back|rear|environment|trasera|wide/i.test(d.label) && !/front|face|user|frontal/i.test(d.label));
+        if (backCam) {
+          select.value = backCam.id;
+        } else if (devices.length > 1) {
+          select.value = devices[devices.length - 1].id;
+        }
+      } catch (_) {}
     }
-  } catch (_) {}
-}
 
     async function startCamera() {
-  if (isRunning) return;
-  await loadCameras();
-  const selectedId = document.getElementById('cameraSelect').value;
-  const config = selectedId ? { deviceId: { exact: selectedId } } : { facingMode: { exact: 'environment' } };
-  document.getElementById('status').textContent = 'Iniciando cámara trasera...';
+      if (isRunning) return;
+      await loadCameras();
+      const selectedId = document.getElementById('cameraSelect').value;
+      const config = selectedId ? { deviceId: { exact: selectedId } } : { facingMode: { exact: 'environment' } };
+      document.getElementById('status').textContent = 'Iniciando cámara trasera...';
 
-  try {
-    await scanner.start(
-      config,
-      { fps: 10, qrbox: { width: 230, height: 230 } },
-      (decodedText) => {
-        if (locked) return;
-        locked = true;
-        scanner.pause(true);
-        loadChild(decodedText);
-      },
-      () => {}
-    );
-    isRunning = true;
-    document.getElementById('status').textContent = 'Cámara trasera activa. Apunta al QR (N01–N70).';
-  } catch (_) {
-    try {
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 230, height: 230 } },
-        (decodedText) => {
-          if (locked) return;
-          locked = true;
-          scanner.pause(true);
-          loadChild(decodedText);
-        },
-        () => {}
-      );
-      isRunning = true;
-      document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
-    } catch (err) {
-      isRunning = false;
-      document.getElementById('status').textContent = 'Error de cámara: ' + err;
+      try {
+        await scanner.start(
+          config,
+          { fps: 10, qrbox: { width: 230, height: 230 } },
+          (decodedText) => {
+            if (locked) return;
+            locked = true;
+            scanner.pause(true);
+            loadChild(decodedText);
+          },
+          () => {}
+        );
+        isRunning = true;
+        document.getElementById('status').textContent = 'Cámara trasera activa. Apunta al QR (N01–N70).';
+      } catch (_) {
+        try {
+          await scanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 230, height: 230 } },
+            (decodedText) => {
+              if (locked) return;
+              locked = true;
+              scanner.pause(true);
+              loadChild(decodedText);
+            },
+            () => {}
+          );
+          isRunning = true;
+          document.getElementById('status').textContent = 'Cámara activa. Apunta al QR (N01–N70).';
+        } catch (err) {
+          isRunning = false;
+          document.getElementById('status').textContent = 'Error de cámara: ' + err;
+        }
+      }
     }
-  }
-}
+
     async function restartCamera() {
       try {
         if (isRunning) await scanner.stop();
@@ -145,56 +155,56 @@
     }
 
     function jsonpGet(params) {
-  return new Promise((resolve, reject) => {
-    const cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-    const query = new URLSearchParams({ ...params, callback: cbName, _t: Date.now() });
-    const script = document.createElement('script');
-    const statusEl = document.getElementById('status');
-    if (statusEl) statusEl.textContent = 'Consultando ' + (params.id || '') + '...';
+      return new Promise((resolve, reject) => {
+        const cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+        const query = new URLSearchParams({ ...params, callback: cbName, _t: Date.now() });
+        const script = document.createElement('script');
+        const statusEl = document.getElementById('status');
+        if (statusEl) statusEl.textContent = 'Consultando ' + (params.id || '') + '...';
 
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error('Timeout JSONP'));
-    }, 12000);
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('Timeout JSONP'));
+        }, 12000);
 
-    function cleanup() {
-      clearTimeout(timer);
-      try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
-      if (script.parentNode) script.parentNode.removeChild(script);
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = (data) => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('Error cargando JSONP'));
+        };
+
+        script.src = `${APPS_SCRIPT_URL}?${query.toString()}`;
+        document.body.appendChild(script);
+      });
     }
 
-    window[cbName] = (data) => {
-      cleanup();
-      resolve(data);
-    };
-
-    script.onerror = () => {
-      cleanup();
-      reject(new Error('Error cargando JSONP'));
-    };
-
-    script.src = `${APPS_SCRIPT_URL}?${query.toString()}`;
-    document.body.appendChild(script);
-  });
-}
-
     function apiGetChild(id) {
-  if (isInsideAppsScript()) {
-    return new Promise((resolve) => {
-      google.script.run.withSuccessHandler(resolve).getChildById(id);
-    });
-  }
-  return jsonpGet({ action: 'get', id });
-}
+      if (isInsideAppsScript()) {
+        return new Promise((resolve) => {
+          google.script.run.withSuccessHandler(resolve).getChildById(id);
+        });
+      }
+      return jsonpGet({ action: 'get', id });
+    }
 
-function apiSaveDelivery(id, estado, observacion) {
-  if (isInsideAppsScript()) {
-    return new Promise((resolve) => {
-      google.script.run.withSuccessHandler(resolve).saveDelivery(id, estado, observacion);
-    });
-  }
-  return jsonpGet({ action: 'save', id, estado, observacion });
-}
+    function apiSaveDelivery(id, estado, observacion) {
+      if (isInsideAppsScript()) {
+        return new Promise((resolve) => {
+          google.script.run.withSuccessHandler(resolve).saveDelivery(id, estado, observacion);
+        });
+      }
+      return jsonpGet({ action: 'save', id, estado, observacion });
+    }
 
     async function loadChild(id) {
       const cleanId = String(id || '').trim().toUpperCase();
@@ -215,6 +225,7 @@ function apiSaveDelivery(id, estado, observacion) {
         document.getElementById('meta').textContent = res.id + (res.fechaHora ? ' · ' + res.fechaHora : '');
         document.getElementById('obs').value = res.observacion || '';
         document.getElementById('msg').textContent = '';
+        document.getElementById('reader').classList.add('compact-scan');
         document.getElementById('card').style.display = 'block';
         document.getElementById('status').textContent = '';
       } catch (err) {
@@ -243,6 +254,7 @@ function apiSaveDelivery(id, estado, observacion) {
     function resumeScan() {
       currentId = null;
       document.getElementById('card').style.display = 'none';
+      document.getElementById('reader').classList.remove('compact-scan');
       document.getElementById('status').textContent = 'Listo para el siguiente QR...';
       locked = false;
       try { scanner.resume(); } catch (_) {}
